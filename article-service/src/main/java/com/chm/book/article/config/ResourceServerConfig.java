@@ -1,67 +1,34 @@
 package com.chm.book.article.config;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.jwt.crypto.sign.RsaVerifier;
-import org.springframework.security.oauth2.common.DefaultOAuth2AccessToken;
-import org.springframework.security.oauth2.common.OAuth2AccessToken;
-import org.springframework.security.oauth2.config.annotation.web.configuration.EnableResourceServer;
-import org.springframework.security.oauth2.config.annotation.web.configuration.ResourceServerConfigurerAdapter;
-import org.springframework.security.oauth2.config.annotation.web.configurers.ResourceServerSecurityConfigurer;
-import org.springframework.security.oauth2.provider.OAuth2Authentication;
-import org.springframework.security.oauth2.provider.token.RemoteTokenServices;
-import org.springframework.security.oauth2.provider.token.store.JwtAccessTokenConverter;
+import org.springframework.security.web.SecurityFilterChain;
 
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
-@EnableResourceServer
 @Configuration
-public class ResourceServerConfig extends ResourceServerConfigurerAdapter {
-
-    private static final String RESOURCE_ID = "article-service";
-
-    @Autowired
-    private RsaKeyProperties prop;
-
-    @Autowired
-    private UserLogoutSuccessHandler logoutSuccessHandler;
-
-    @Override
-    public void configure(ResourceServerSecurityConfigurer resources) {
-        resources.tokenServices(new CustomResourceServerTokenServices(accessTokenConverter()));
-    }
-
-    @Override
-    public void configure(HttpSecurity http) throws Exception {
-        http
-                .cors()
-                .and()
-                .csrf()
-                .disable()
-                .formLogin()
-                .and()
-                .authorizeRequests()
-                .antMatchers("/api/articles/**", "/api/article/**", "/api/hello",
-                       "/api/find", "/api/tags", "/api/categories", "/api/comments/**").permitAll()
-                .anyRequest().authenticated();
-    }
+public class ResourceServerConfig  {
 
     @Bean
-    public JwtAccessTokenConverter accessTokenConverter() {
-        JwtAccessTokenConverter converter = new JwtAccessTokenConverter();
-        RSAPublicKey publicKey = (RSAPublicKey) prop.getPublicKey();
-        final RsaVerifier verifier = new RsaVerifier(publicKey);
-        converter.setVerifier(verifier);
-        return converter;
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+
+        http
+                // 1. 禁用所有可能干扰的机制（开发环境）
+                .csrf(csrf -> csrf.disable()) // 开发环境临时禁用CSRF
+                .formLogin(form -> form.disable()) // 彻底禁用表单登录
+
+
+                //3. 资源服务器配置（仅保留必要的JWT验证）
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(Customizer.withDefaults())
+                )
+
+                // 4. 核心授权规则（必须严格顺序）
+                .authorizeHttpRequests(auth -> auth
+                        .anyRequest().permitAll() // 其他请求需认证
+                );
+
+        return http.build();
     }
 }

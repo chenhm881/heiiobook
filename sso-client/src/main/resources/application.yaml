@@ -1,0 +1,92 @@
+server:
+  port: 8082 # 客户端应用端口
+  session:
+    cookie:
+      same-site: Lax       # 允许跨域 GET 回调携带 cookie
+      secure: false        # 本地非 HTTPS 环境必须关闭
+
+spring:
+  application:
+    name: sso-client
+  security:
+    oauth2:
+      client:
+        registration:
+          sso-client: # 与认证服务器注册的clientId一致
+            client-id: client
+            client-secret: secret
+            authorization-grant-type: authorization_code
+            redirect-uri: http://127.0.0.1:8082/login/oauth2/code/sso-client
+            scope: openid
+        provider:
+          sso-client: # 指向认证服务器
+            authorization-uri: http://localhost:8771/oauth2/authorize  # 授权端点（获取code的地址）
+            token-uri: http://localhost:8771/oauth2/token  # token端点（交换token的地址）
+            jwk-set-uri: http://localhost:8771/oauth2/jwks  # JWT公钥端点（如果用JWT签名token）
+            user-info-uri: http://localhost:8771/userinfo  # 用户信息端点（OIDC可选）
+            issuer-uri: http://localhost:8771 # 认证服务器的issuer
+            user-name-attribute: sub # 用户名属性（OIDC的sub）
+            logout-uri: http://localhost:8771/connect/logout  # 授权服务器的登出端点
+            post-logout-redirect-uri: http://localhost:8082  #
+            revocation-uri: http://localhost:8771/oauth2/revoke
+
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+
+logging:
+  level:
+    org.springframework.security.oauth2.client: DEBUG  # 客户端OAuth2日志
+    org.springframework.security: DEBUG
+    org.springframework.security.web: DEBUG
+    # 打印过滤器的拦截和处理日志
+    org.springframework.security.oauth2.client.web.OAuth2AuthorizationCodeGrantFilter: DEBUG
+    # 打印 token 请求的详细日志（包括向认证服务器发送的请求参数）
+    org.springframework.security.oauth2.client.endpoint.DefaultAuthorizationCodeTokenResponseClient: DEBUG
+    io.github.resilience4j: DEBUG  # 输出 Resilience4j 调试日志
+    feign: DEBUG  # 可选：输出 Feign 调用日志
+    org.springframework.cloud.openfeign: DEBUG  # Feign 框架日志
+    com.test.ssoclient.client: DEBUG  # 你的 Feign 接口所在包
+    org.springframework.context.annotation: DEBUG  # 组件扫描日志
+
+
+eureka:
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.cloud.client.ipaddress}:${spring.application.name}:${server.port}
+  client:
+    register-with-eureka: true
+    fetch-registery: true
+    service-url:
+      defaultZone: http://localhost:8762/eureka
+
+# 启用 Resilience4j 对 Feign 的支持
+feign:
+  circuitbreaker:
+    enabled: true  # 关键：开启 Feign 与熔断器集成
+    alphanumeric-ids:
+      enabled: true  # 允许使用服务名作为熔断器ID
+
+
+
+
+# Resilience4j 配置（可选，可自定义熔断、降级规则）
+resilience4j:
+  circuitbreaker:
+    instances:
+      # 熔断器ID需与 Feign 客户端的 name 一致（此处对应 cloud-gateway）
+      cloud-gateway:
+        sliding-window-size: 1  # 滑动窗口大小
+        failure-rate-threshold: 50  # 失败率阈值（超过50%则熔断）
+        wait-duration-in-open-state: 10000  # 熔断后等待10秒再尝试
+        permitted-number-of-calls-in-half-open-state: 3  # 半开状态允许3次调用
+        record-exceptions:
+          - feign.FeignException  # 所有Feign异常（包括503）
+          - java.net.ConnectException  # 网络连接失败
+          - java.util.concurrent.TimeoutException  # 超时
+  timelimiter:
+    instances:
+      cloud-gateway:
+        timeout-duration: 3000  # 超时时间（3秒）
+

@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: cloud-gateway
+
+
+
+  security:
+    oauth2:
+      resourceserver:
+        opaque-token: # 配置不透明令牌验证（对应 introspect 端点）
+          introspection-uri: http://localhost:8771/oauth2/introspect  # introspect 端点地址
+          client-id: client  # 资源服务器在认证服务器注册的 client-id
+          client-secret: secret  # 对应的 client-secret
+          introspection-cache-duration: 5s  # 缓存验证结果5秒
+
+        jwt:
+          # JWT公钥获取地址（需替换为你的授权服务器地址）
+          jwk-set-uri: http://localhost:8771/oauth2/jwks
+          issuer-uri: http://localhost:8771  # 验证JWT的签发者
+
+server:
+  tomcat:
+    max-http-header-size: 65536
+  port: 8180
+
+eureka:
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.cloud.client.ipaddress}:${spring.application.name}:${server.port}
+  client:
+    register-with-eureka: true
+    fetch-registery: true
+    service-url:
+      defaultZone: http://localhost:8762/eureka
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: beans  # 暴露 beans 端点（可同时添加多个，用逗号分隔，如：health,info,beans）
+  endpoint:
+    beans:
+      enabled: true  # 启用 beans 端点（默认已启用，可省略，但显式配置更明确）
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      customFilterCircuit:
+        failureRateThreshold: 50  # 失败率达到50%时触发熔断
+        waitDurationInOpenState: 10000  # 熔断打开后，10秒内拒绝请求
+        permittedNumberOfCallsInHalfOpenState: 3  # 半开状态允许的调用次数
+        slidingWindowSize: 10  # 统计最近10次调用判断失败率
+
+  timelimiter: # 超时配置（与熔断配合使用）
+    instances:
+      customFilterCircuit:
+        timeoutDuration: 3000  # 3秒超时则触发熔断
